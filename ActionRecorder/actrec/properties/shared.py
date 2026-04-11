@@ -69,9 +69,12 @@ class Alert_system:
             value (bool): change alert state
         """
         self['alert'] = value
-        if value:
+        if value and not self.get('_alert_timer_pending', False):
+            self['_alert_timer_pending'] = True
+
             def reset() -> None:
                 self['alert'] = False
+                self['_alert_timer_pending'] = False
             bpy.app.timers.register(reset, first_interval=1, persistent=True)
 
     def update_alert(self, context: Context) -> None:

@@ -26,35 +26,22 @@ class AR_global_actions(shared.AR_action, PropertyGroup):
 
     def set_selected(self, value: bool) -> None:
         """
-        set selected macro or if ctrl is pressed multiple macros can be selected
-        if ctrl is not pressed all selected macros get deselected except the new selected.
+        установить выбор действия; по умолчанию одиночный выбор
+        (устранение зависимости от события Ctrl для стабильной работы)
 
         Args:
             value (bool): state of selection
         """
         ActRec_pref = get_preferences(bpy.context)
-        selected_ids = list(functions.get_global_selected_ids())
-        # implementation similar to a UIList (only one selection of all can be active),
-        # with extra multi selection by pressing ctrl
-        value |= (len(selected_ids) > 1)  # used as bool or
-        if not value:
-            self['selected'] = False
+        if value:
+            for action in ActRec_pref.global_actions:
+                if action.id != self.id and getattr(action, 'selected', False):
+                    action.selected = False
+            self['selected'] = True
             return
 
-        # uses check_ctrl operator to check for ctrl event
-        ctrl_value = bpy.ops.ar.check_ctrl('INVOKE_DEFAULT')
-        # {'CANCELLED'} == ctrl is not pressed
-        if selected_ids and ctrl_value == {'CANCELLED'}:
-            functions.set_global_selected_ids([])
-            for selected_id in selected_ids:
-                action = ActRec_pref.global_actions.get(selected_id, None)
-                if action is None:
-                    continue
-                action.selected = (not bool(action))
-            selected_ids.clear()
-        selected_ids.append(self.id)
-        functions.set_global_selected_ids(selected_ids)
-        self['selected'] = value
+        # снять выделение текущего
+        self['selected'] = False
 
     selected: BoolProperty(
         default=False,

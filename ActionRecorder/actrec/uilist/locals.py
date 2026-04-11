@@ -9,7 +9,7 @@ from bpy.types import UIList
 
 class AR_UL_locals(UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index) -> None:
-        self.use_filter_sort_lock = True
+        
         row = layout.row(align=True)
         row.alert = item.alert
         ops = row.operator(

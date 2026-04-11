@@ -68,16 +68,14 @@ class AR_category(shared.Id_based, PropertyGroup):
             value (bool): state of category
         """
         ActRec_pref = get_preferences(bpy.context)
-        # UIList-подобная реализация: только одна категория может быть активной
         if value:
-            self['selected'] = True
             for category in ActRec_pref.categories:
-                if category.id != self.id and category.get('selected', False):
-                    category['selected'] = False
+                if category.id != self.id and getattr(category, 'selected', False):
+                    category.selected = False
+            self['selected'] = True
         else:
-            self['selected'] = False
-        if hasattr(bpy.context, 'area') and bpy.context.area:
-            bpy.context.area.tag_redraw()
+            if self['selected'] and len(ActRec_pref.categories) > 1:
+                self['selected'] = False
 
     label: StringProperty()
     selected: BoolProperty(description='Select this Category',

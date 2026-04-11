@@ -1,7 +1,12 @@
 # region Import
 # external modules
 from typing import Optional, Union
-import requests
+try:
+    import requests
+    REQUESTS_AVAILABLE = True
+except ImportError:
+    requests = None
+    REQUESTS_AVAILABLE = False
 import json
 import os
 import subprocess
@@ -54,6 +59,8 @@ def on_start(dummy: Scene = None) -> None:
         dummy (Scene, optional):
         needed because blender handler inputs the scene as argument for a handler function. Defaults to None.
     """
+    if not REQUESTS_AVAILABLE:
+        return
     ActRec_pref = get_preferences(bpy.context)
     if not (ActRec_pref.auto_update and Update_manager.version_file_thread is None):
         return
@@ -175,8 +182,16 @@ def install_update(ActRec_pref: AR_preferences, download_chunks: dict, version_f
         absolute_directory = os.path.dirname(absolute_path)
         if not os.path.exists(absolute_directory):
             os.makedirs(absolute_directory, exist_ok=True)
-        with open(absolute_path, 'w', encoding='utf-8') as ar_file:
-            ar_file.write(download_chunks[path]["chunks"].decode('utf-8'))
+        raw_bytes = download_chunks[path]["chunks"]
+        # Write binary files (e.g. icons/images) as-is; text files decoded as UTF-8
+        _, ext = os.path.splitext(absolute_path)
+        binary_extensions = {'.png', '.jpg', '.jpeg', '.gif', '.ico', '.dat'}
+        if ext.lower() in binary_extensions:
+            with open(absolute_path, 'wb') as ar_file:
+                ar_file.write(raw_bytes)
+        else:
+            with open(absolute_path, 'w', encoding='utf-8') as ar_file:
+                ar_file.write(raw_bytes.decode('utf-8'))
     for path in version_file['remove']:
         # remove ActRec/ from path, because the Add-on is inside of another directory on GitHub
         relative_path = path.replace("\\", "/").split("/", 1)[1]
@@ -201,6 +216,9 @@ def start_get_version_file() -> bool:
     Returns:
         bool: success of the process
     """
+    if not REQUESTS_AVAILABLE:
+        logger.warning("requests module is not available; update check skipped")
+        return False
     try:
         Update_manager.version_file['respond'] = requests.get(
             config.check_source_url, stream=True)

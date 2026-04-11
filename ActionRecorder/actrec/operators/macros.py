@@ -1,9 +1,9 @@
 # region Imports
 # external modules
+import ast
 import importlib
 import json
 import time
-import numpy
 import threading
 from typing import Optional
 from logging import Logger
@@ -87,7 +87,7 @@ class AR_OT_macro_add(shared.Id_based, Operator):
             if command.startswith("bpy.context."):
                 tracked_actions = []
                 if not self.command:
-                    tracked_actions = numpy.array(shared_data.tracked_actions)[::-1]
+                    tracked_actions = list(reversed(shared_data.tracked_actions))
                     i = 0
                     len_tracked = len(tracked_actions)
                     while i < len_tracked and tracked_actions[i][2] != "CONTEXT":
@@ -119,7 +119,7 @@ class AR_OT_macro_add(shared.Id_based, Operator):
             elif command.startswith("bpy.ops."):
                 ops_type, ops_name, ops_values = functions.split_operator_report(command)
                 if not self.command:
-                    tracked_actions = numpy.array(shared_data.tracked_actions)[::-1]
+                    tracked_actions = list(reversed(shared_data.tracked_actions))
                     i = 0
                     len_tracked = len(tracked_actions)
                     if len_tracked > i:
@@ -803,7 +803,7 @@ class AR_OT_macro_edit(Macro_based, Operator):
         try:
             area.ui_type = ""
         except TypeError as err:
-            error_items = eval(str(err).split('enum "" not found in ')[1])
+            error_items = ast.literal_eval(str(err).split('enum "" not found in ')[1])
             enum_items.extend(
                 (item,
                  UILayout.enum_item_name(area, 'ui_type', item),

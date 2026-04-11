@@ -21,17 +21,6 @@ else:
 
 # region Functions
 
-def get_global_selected_ids() -> list[str]:
-    """Вернуть список выбранных глобальных actions из WindowManager."""
-    wm = bpy.context.window_manager
-    return list(wm.get("ar_global_actions_selected_ids", []))
-
-
-def set_global_selected_ids(ids: list[str]) -> None:
-    """Сохранить список выбранных глобальных actions в WindowManager."""
-    wm = bpy.context.window_manager
-    wm["ar_global_actions_selected_ids"] = list(ids)
-
 
 def save(ActRec_pref: AR_preferences) -> None:
     """
@@ -67,7 +56,14 @@ def save(ActRec_pref: AR_preferences) -> None:
         ]
     )
 
-    with open(ActRec_pref.storage_path, 'w', encoding='utf-8') as storage_file:
+    storage_path = ActRec_pref.storage_path or ""
+    if (not storage_path) or (not os.path.isdir(os.path.dirname(storage_path))):
+        storage_path = os.path.join(ActRec_pref.addon_directory, "Storage.json")
+        ActRec_pref.storage_path = storage_path
+
+    os.makedirs(os.path.dirname(storage_path), exist_ok=True)
+
+    with open(storage_path, 'w', encoding='utf-8') as storage_file:
         json.dump(data, storage_file, ensure_ascii=False, indent=2)
 
     logger.info('saved global actions')
@@ -161,7 +157,7 @@ def get_global_action_ids(ActRec_pref: AR_preferences, id: str, index: int) -> l
     """
     id = get_global_action_id(ActRec_pref, id, index)
     if id is None:
-        return get_global_selected_ids()
+        return [a.id for a in ActRec_pref.global_actions if getattr(a, 'selected', False)]
     return [id]
 
 
@@ -234,11 +230,3 @@ def remove_action_keymap(id: str, km: KeyMap) -> None:
 def get_all_action_keymaps(km: KeyMap) -> Iterable[KeyMapItem]:
     return filter(lambda x: x.idname == "ar.global_execute_action", km.keymap_items)
 # endregion
-def move_actions(ActRec_pref: AR_preferences, ids: set[str], up: bool) -> None:
-    for category in ActRec_pref.categories:
-        iterable = category.actions if up else reversed(list(category.actions))
-        for id_action in iterable:
-            if id_action.id not in ids:
-                continue
-            index = category.actions.find(id_action.id)
-            category.actions.move(index, index - 1 if up else index + 1)

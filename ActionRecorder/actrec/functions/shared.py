@@ -6,7 +6,6 @@ from collections import defaultdict
 import json
 import os
 import sys
-import numpy
 import functools
 import subprocess
 import traceback
@@ -304,6 +303,56 @@ def get_name_of_command(context: Context, command: str) -> Optional[str]:
         Optional[str]: name or none if name not found
     """
     if command.startswith("bpy.ops."):
+        import re
+        # Special handling for addon operations
+        if "preferences.addon_enable(" in command or "preferences.addon_disable(" in command or "preferences.addon_install(" in command:
+            # Extract module name from command
+            if "module=" in command:
+                module_match = re.search(r'module="([^"]*)"', command)
+                if module_match:
+                    module_name = module_match.group(1)
+                    if "addon_enable" in command:
+                        # Get addon info if available
+                        try:
+                            addon_info = getattr(bpy.context.preferences.addons.get(module_name), 'bl_info', {})
+                            addon_name = addon_info.get('name', module_name)
+                        except (AttributeError, KeyError):
+                            addon_name = module_name
+                        return f"Enable Add-on: {addon_name}"
+                    elif "addon_disable" in command:
+                        try:
+                            addon_info = getattr(bpy.context.preferences.addons.get(module_name), 'bl_info', {})
+                            addon_name = addon_info.get('name', module_name)
+                        except (AttributeError, KeyError):
+                            addon_name = module_name
+                        return f"Disable Add-on: {addon_name}"
+            elif "filepath=" in command:
+                filepath_match = re.search(r'filepath="([^"]*)"', command)
+                if filepath_match:
+                    import os
+                    filepath = filepath_match.group(1)
+                    addon_name = os.path.splitext(os.path.basename(filepath))[0]
+                    return f"Install Add-on: {addon_name}"
+
+        # Special handling for modifier operations
+        if "object.modifier_add(" in command:
+            type_match = re.search(r"type=['\"]?([^'\",\s)]+)['\"]?", command)
+            if type_match:
+                modifier_type = type_match.group(1)
+                # Try to get human-readable name from Blender's enum
+                try:
+                    modifier_enum = bpy.types.Modifier.bl_rna.properties['type'].enum_items
+                    for item in modifier_enum:
+                        if item.identifier == modifier_type:
+                            return f"Add Modifier: {item.name}"
+                    # Fallback: convert BEVEL -> Bevel, ARRAY -> Array, etc.
+                    modifier_name = modifier_type.replace('_', ' ').title()
+                    return f"Add Modifier: {modifier_name}"
+                except (AttributeError, KeyError):
+                    # Fallback if enum not available
+                    modifier_name = modifier_type.replace('_', ' ').title()
+                    return f"Add Modifier: {modifier_name}"
+
         try:
             return eval("%s.get_rna_type().name" % command.split("(")[0])
         except (KeyError):
@@ -473,13 +522,18 @@ def play(
     """
     action.is_playing = True
     macros = [macro for macro in macros if macro.active]
+    event_cache = {}
+    for m in macros:
+        split_m = m.command.split(":")
+        if split_m[0] == 'ar.event':
+            event_cache[m.id] = json.loads(":".join(split_m[1:]))
 
     # non-realtime events, execute before macros get executed
     for i, macro in enumerate(macros[start_index:]):
         split = macro.command.split(":")
         if split[0] != 'ar.event':
             continue
-        data = json.loads(":".join(split[1:]))
+        data = event_cache.get(macro.id)
         if data['Type'] == 'Render Complete':
             # SKip only render complete macro
             if len(macros) <= i + 1:
@@ -496,7 +550,7 @@ def play(
                 split = process_macro.command.split(":")
                 if split[0] != 'ar.event':
                     continue
-                process_data = json.loads(":".join(split[1:]))
+                process_data = event_cache.get(process_macro.id)
                 loop_count += 2 * \
                     (process_data['Type'] == 'Loop') - \
                     (process_data['Type'] == 'EndLoop')  # 1 or -1
@@ -515,8 +569,8 @@ def play(
     while i < len(macros):
         macro = macros[i]
         split = macro.command.split(":")
-        if split[0] == 'ar.event':  # Handle Ar Events
-            data: dict = json.loads(":".join(split[1:]))
+        if split[0] == 'ar.event':
+            data = event_cache.get(macro.id)
             if data['Type'] in {'Render Complete'}:
                 return
             if data['Type'] == 'Timer':
@@ -595,26 +649,33 @@ def play(
                 text = bpy.data.texts.new(macro.id)
                 text.clear()
                 text.write(data['ScriptText'])
+                error = None
                 try:
                     text.as_module()
                 except Exception:
-                    error = traceback.format_exception(*sys.exc_info())
+                    exc = traceback.format_exception(*sys.exc_info())
                     # corrects the filename of the exception to the text name, otherwise "<string>"
-                    error_split = error[3].replace('"<string>"', '').split(',')
-                    error[3] = '%s "%s",%s' % (
+                    error_split = exc[3].replace('"<string>"', '').split(',')
+                    exc[3] = '%s "%s",%s' % (
                         error_split[0], text.name, error_split[1])
                     # removes exec(self.as_string(), mod.__dict__) in bpy_types.py
-                    error.pop(2)
-                    error.pop(1)  # removes text.as_module()
-                    error = "".join(error)
+                    exc.pop(2)
+                    exc.pop(1)  # removes text.as_module()
+                    error = "".join(exc)
+                finally:
+                    bpy.data.texts.remove(text)
+                if error is not None:
                     logger.error("%s; command: %s" % (error, data))
                     action.alert = macro.alert = True
                     return error
-                bpy.data.texts.remove(text)
                 i += 1
                 continue
             elif data['Type'] == 'EndLoop':
-                start_id = loop_table[macro.id]
+                start_id = loop_table.get(macro.id)
+                if start_id is None:
+                    logger.warning("EndLoop macro '%s' has no matching Loop; skipping" % macro.id)
+                    i += 1
+                    continue
                 i -= loop_size[start_id]
                 continue
 

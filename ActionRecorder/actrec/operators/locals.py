@@ -1,8 +1,8 @@
 # region Imports
 # external modules
+import ast
 import json
 import uuid
-import numpy
 from typing import TYPE_CHECKING
 
 # blender modules
@@ -339,20 +339,16 @@ class AR_OT_local_load(Operator):
             return
         box = layout.box()
         texts = [txt.name for txt in bpy.data.texts]
-        has_any = False
         for text in self.texts:
             if text.name not in texts:
                 continue
             row = box.row()
             row.label(text=text.name)
             row.prop(text, 'apply', text='')
-            has_any = True
-        if not has_any:
-            box.label(text="No Local Action texts found")
 
     def execute(self, context: Context) -> set[str]:
         ActRec_pref = get_preferences(context)
-        logger.info("Load Local Actions: source=%s", self.source)
+        logger.info("Load Local Actions")
         if self.source == 'scene':
             data = json.loads(context.scene.ar.local)
             if not isinstance(data, list):
@@ -370,14 +366,14 @@ class AR_OT_local_load(Operator):
                 header = {}
                 for prop in lines[0].split("#")[-1].split(","):
                     key, value = prop.split(":")
-                    header[key.strip()] = eval(value.strip())
+                    header[key.strip()] = ast.literal_eval(value.strip())
                 macros = []
                 for line in lines[1:]:
                     split_line = line.split("#")
                     macro = {'command': "#".join(split_line[:-1])}
                     for prop in split_line[-1].split(","):
                         key, value = prop.split(":")
-                        macro[key.strip()] = eval(value.strip())
+                        macro[key.strip()] = ast.literal_eval(value.strip())
                     macros.append(macro)
                 data.append({'label': text.name, 'id': header['id'], 'macros': macros, 'icon': header['icon']})
         functions.load_local_action(ActRec_pref, data)
@@ -387,7 +383,6 @@ class AR_OT_local_load(Operator):
                 functions.local_action_to_text(action)
         context.area.tag_redraw()
         self.cancel(context)
-        logger.info("Load Local Actions Finished: count=%d", len(ActRec_pref.local_actions))
         return {"FINISHED"}
 
     def cancel(self, context: Context) -> None:
@@ -506,7 +501,14 @@ class AR_OT_local_record(shared.Id_based, Operator):
         if not len(reports):
             self.clear()
             return {"FINISHED"}
-        reports = numpy.array(functions.merge_report_tracked(reports, shared_data.tracked_actions), dtype=object)
+        try:
+            reports = functions.merge_report_tracked(reports, shared_data.tracked_actions)
+        except Exception:
+            logger.exception("Failed to merge report and tracked actions in local record")
+            shared_data.tracked_actions.clear()
+            self.report({'ERROR'}, "Failed to finalize macro recording; see ActRec log file")
+            self.clear()
+            return {'CANCELLED'}
         shared_data.tracked_actions.clear()
         logger.info("Record Reports: %s", reports)
 

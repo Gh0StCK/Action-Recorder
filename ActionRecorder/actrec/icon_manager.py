@@ -22,6 +22,8 @@ else:
 # endregion
 
 preview_collections = {}
+DEFAULT_ICONS_NAME_MAP = None
+DEFAULT_ICONS_VALUE_MAP = None
 
 # region functions
 
@@ -33,8 +35,13 @@ def get_icons_name_map() -> dict:
     Returns:
         dict: {name of icon: value of icon}
     """
-    return {item.name: item.value
-            for item in bpy.types.UILayout.bl_rna.functions["prop"].parameters["icon"].enum_items[1:]}
+    global DEFAULT_ICONS_NAME_MAP
+    if DEFAULT_ICONS_NAME_MAP is None:
+        DEFAULT_ICONS_NAME_MAP = {
+            item.name: item.value
+            for item in bpy.types.UILayout.bl_rna.functions["prop"].parameters["icon"].enum_items[1:]
+        }
+    return DEFAULT_ICONS_NAME_MAP
 
 
 def get_icons_value_map() -> dict:
@@ -44,8 +51,13 @@ def get_icons_value_map() -> dict:
     Returns:
         dict: {value of icon: name of icon}
     """
-    return {item.value: item.name
-            for item in bpy.types.UILayout.bl_rna.functions["prop"].parameters["icon"].enum_items[1:]}
+    global DEFAULT_ICONS_VALUE_MAP
+    if DEFAULT_ICONS_VALUE_MAP is None:
+        DEFAULT_ICONS_VALUE_MAP = {
+            item.value: item.name
+            for item in bpy.types.UILayout.bl_rna.functions["prop"].parameters["icon"].enum_items[1:]
+        }
+    return DEFAULT_ICONS_VALUE_MAP
 
 
 def get_custom_icon_name_map() -> dict:
@@ -297,14 +309,18 @@ class AR_OT_delete_custom_icon(Operator):
 
     def execute(self, context: Context) -> set[str]:
         ActRec_pref = get_preferences(context)
+        filenames = os.listdir(ActRec_pref.icon_path)
+        name_to_file = {}
+        for filename in filenames:
+            base = os.path.splitext(os.path.basename(filename))[0]
+            name_to_file[base] = filename
         for ele in self.icons:
             if not (ele.selected or self.select_all):
                 continue
             icon_path = ele.icon_name[3:]
-            filenames = os.listdir(ActRec_pref.icon_path)
-            names = [os.path.splitext(os.path.basename(path))[0] for path in filenames]
-            if icon_path in names:
-                os.remove(os.path.join(ActRec_pref.icon_path, filenames[names.index(icon_path)]))
+            filename = name_to_file.get(icon_path)
+            if filename:
+                os.remove(os.path.join(ActRec_pref.icon_path, filename))
             unregister_icon(preview_collections['ar_custom'], ele.icon_name)
         return {"FINISHED"}
 

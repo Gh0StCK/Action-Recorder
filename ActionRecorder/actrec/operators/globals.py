@@ -32,33 +32,17 @@ else:
 # region Operators
 
 
-class AR_recategorize_category(PropertyGroup):
-    id: StringProperty()
-    label: StringProperty()
-    use: BoolProperty(default=False, name="Use")
-
-
 class AR_OT_global_recategorize_action(shared.Id_based, Operator):
     bl_idname = "ar.global_recategorize_action"
     bl_label = "Recategorize Action Button"
     bl_description = "Reallocate the selected Action to another Category"
 
-    recat_categories: CollectionProperty(type=AR_recategorize_category)
-
     @classmethod
     def poll(cls, context: Context) -> bool:
         ActRec_pref = get_preferences(context)
-        selected_ids = functions.get_global_selected_ids()
-        return len(ActRec_pref.global_actions) and len(selected_ids)
+        return len(ActRec_pref.global_actions) and any(a.selected for a in ActRec_pref.global_actions)
 
     def invoke(self, context: Context, event: Event) -> set[str]:
-        ActRec_pref = get_preferences(context)
-        self.recat_categories.clear()
-        for category in ActRec_pref.categories:
-            new_cat = self.recat_categories.add()
-            new_cat.id = category.id
-            new_cat.label = category.label
-            new_cat.use = False
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context: Context) -> set[str]:
@@ -66,31 +50,27 @@ class AR_OT_global_recategorize_action(shared.Id_based, Operator):
         categories = ActRec_pref.categories
         ids = functions.get_global_action_ids(ActRec_pref, self.id, self.index)
         self.clear()
-        chosen_ids = {cat.id for cat in self.recat_categories if cat.use}
-        if not chosen_ids:
+        if all(category.selected for category in categories):
             return {"CANCELLED"}
         for category in categories:
-            if category.id in chosen_ids:
+            if category.selected:
                 for id in set(ids).difference(x.id for x in category.actions):
                     new_action = category.actions.add()
                     new_action.id = id
             else:
                 for id in ids:
-                    idx = category.actions.find(id)
-                    if idx != -1:
-                        category.actions.remove(idx)
+                    category.actions.remove(category.actions.find(id))
         if ActRec_pref.autosave:
             functions.save(ActRec_pref)
         context.area.tag_redraw()
         return {"FINISHED"}
 
     def draw(self, context: Context) -> None:
+        ActRec_pref = get_preferences(context)
+        categories = ActRec_pref.categories
         layout = self.layout
-        col = layout.column(align=True)
-        for category in self.recat_categories:
-            row = col.row()
-            row.prop(category, 'use', text="")
-            row.label(text=category.label)
+        for category in categories:
+            layout.prop(category, 'selected', text=category.label)
 
 
 class AR_OT_global_import(Operator, ImportHelper):
@@ -138,7 +118,6 @@ class AR_OT_global_import(Operator, ImportHelper):
 
     def execute(self, context: Context) -> set[str]:
         ActRec_pref = get_preferences(context)
-        logger.info("Global Import Start: file=%s mode=%s include_keymap=%s", self.filepath, self.mode, self.include_keymap)
 
         # Try to load import settings and check if file is valid
         if (not len(ActRec_pref.import_settings)
@@ -215,7 +194,6 @@ class AR_OT_global_import(Operator, ImportHelper):
         if ActRec_pref.autosave:
             functions.save(ActRec_pref)
         context.area.tag_redraw()
-        logger.info("Global Import Finished: categories=%d actions=%d", len(ActRec_pref.categories), len(ActRec_pref.global_actions))
         return {"FINISHED"}
 
     def draw(self, context: Context) -> None:
@@ -403,11 +381,6 @@ class AR_OT_global_import_settings(Operator):
                 logger.error("selected .json file not compatible (%s)" % err)
                 self.report({'ERROR'}, "The selected file is not compatible (%s)" % self.filepath)
                 return {'CANCELLED'}
-        else:
-            logger.error("Import Settings: unsupported file extension (%s)", self.filepath)
-            if not self.from_operator:
-                self.report({'ERROR'}, "You need to select a .json or .zip file")
-            return {'CANCELLED'}
 
 
 class AR_OT_global_export(Operator, ExportHelper):
@@ -491,7 +464,6 @@ class AR_OT_global_export(Operator, ExportHelper):
 
     def execute(self, context: Context) -> set[str]:
         ActRec_pref = get_preferences(context)
-        logger.info("Global Export: file=%s include_keymap=%s", self.filepath, self.include_keymap)
         if not os.path.exists(os.path.dirname(self.filepath)):
             self.report({'ERROR', "Directory doesn't exist"})
             return {'CANCELLED'}
@@ -533,7 +505,6 @@ class AR_OT_global_export(Operator, ExportHelper):
         with open(self.filepath, 'w', encoding='utf-8') as file:
             json.dump(data, file, ensure_ascii=False, indent=2)
         self.cancel(context)
-        logger.info("Global Export Finished: categories=%d actions=%d", len(ActRec_pref.categories), len(ActRec_pref.global_actions))
         return {'FINISHED'}
 
     def cancel(self, context: Context) -> None:
@@ -574,7 +545,6 @@ class AR_OT_global_save(Operator):
     bl_description = "Save all Global Actions to the Storage"
 
     def execute(self, context: Context) -> set[str]:
-        logger.info("Save Global Actions to Storage")
         functions.save(get_preferences(context))
         return {"FINISHED"}
 
@@ -585,7 +555,6 @@ class AR_OT_global_load(Operator):
     bl_description = "Load all Actions from the Storage"
 
     def execute(self, context: Context) -> set[str]:
-        logger.info("Load Global Actions from Storage")
         ActRec_pref = get_preferences(context)
         functions.load(ActRec_pref)
         context.area.tag_redraw()
@@ -601,7 +570,7 @@ class AR_OT_global_to_local(shared.Id_based, Operator):
     @ classmethod
     def poll(cls, context: Context) -> bool:
         ActRec_pref = get_preferences(context)
-        return len(ActRec_pref.global_actions) and len(functions.get_global_selected_ids())
+        return len(ActRec_pref.global_actions) and any(a.selected for a in ActRec_pref.global_actions)
 
     def global_to_local(self, ActRec_pref: AR_preferences, action: AR_global_actions) -> None:
         """
@@ -646,14 +615,14 @@ class AR_OT_global_remove(shared.Id_based, Operator):
     @classmethod
     def description(cls, context: Context, properties: OperatorProperties) -> str:
         ActRec_pref = get_preferences(context)
-        ids = functions.get_global_selected_ids()
+        ids = [a.id for a in ActRec_pref.global_actions if a.selected]
         selected_actions_str = ", ".join(ActRec_pref.global_actions[id].label for id in ids)
         return "Remove the selected actions\nActions: %s" % (selected_actions_str)
 
     @classmethod
     def poll(cls, context: Context) -> bool:
         ActRec_pref = get_preferences(context)
-        return len(ActRec_pref.global_actions) and len(functions.get_global_selected_ids())
+        return len(ActRec_pref.global_actions) and any(a.selected for a in ActRec_pref.global_actions)
 
     def invoke(self, context: Context, event: Event) -> set[str]:
         return context.window_manager.invoke_confirm(self, event)
@@ -682,12 +651,17 @@ class AR_OT_global_move_up(shared.Id_based, Operator):
     @classmethod
     def poll(cls, context: Context) -> bool:
         ActRec_pref = get_preferences(context)
-        return len(ActRec_pref.global_actions) and len(functions.get_global_selected_ids())
+        return len(ActRec_pref.global_actions) and any(a.selected for a in ActRec_pref.global_actions)
 
     def execute(self, context: Context) -> set[str]:
         ActRec_pref = get_preferences(context)
         ids = set(functions.get_global_action_ids(ActRec_pref, self.id, self.index))
-        functions.move_actions(ActRec_pref, ids, True)
+        for category in ActRec_pref.categories:
+            for id_action in category.actions:
+                if id_action.id not in ids:
+                    continue
+                index = category.actions.find(id_action.id)
+                category.actions.move(index, index - 1)
         if ActRec_pref.autosave:
             functions.save(ActRec_pref)
         context.area.tag_redraw()
@@ -703,12 +677,17 @@ class AR_OT_global_move_down(shared.Id_based, Operator):
     @classmethod
     def poll(cls, context: Context) -> bool:
         ActRec_pref = get_preferences(context)
-        return len(ActRec_pref.global_actions) and len(functions.get_global_selected_ids())
+        return len(ActRec_pref.global_actions) and any(a.selected for a in ActRec_pref.global_actions)
 
     def execute(self, context: Context) -> set[str]:
         ActRec_pref = get_preferences(context)
         ids = set(functions.get_global_action_ids(ActRec_pref, self.id, self.index))
-        functions.move_actions(ActRec_pref, ids, False)
+        for category in ActRec_pref.categories:
+            for id_action in reversed(list(category.actions)):
+                if id_action.id not in ids:
+                    continue
+                index = category.actions.find(id_action.id)
+                category.actions.move(index, index + 1)
         if ActRec_pref.autosave:
             functions.save(ActRec_pref)
         context.area.tag_redraw()
@@ -869,7 +848,6 @@ class AR_OT_global_edit(Operator):
 
 
 classes = [
-    AR_recategorize_category,
     AR_OT_global_recategorize_action,
     AR_OT_global_import,
     AR_OT_global_import_settings,

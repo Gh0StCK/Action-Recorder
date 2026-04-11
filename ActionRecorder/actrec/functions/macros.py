@@ -748,6 +748,14 @@ def evaluate_operator(op_type: str, op_name: str, op_values: dict) -> bool:
     Returns:
         bool: need to be improved
     """
+    if op_type == "preferences":
+        if op_name in ("addon_enable", "addon_disable", "addon_install"):
+            return True
+
+    if op_type == "object":
+        if op_name == "modifier_add":
+            return True
+
     if op_type == "outliner":
         if op_name in {"item_activate", "item_rename"}:
             return False
@@ -778,6 +786,20 @@ def improve_operator_report(
     default = "bpy.ops.%s.%s(%s)" % (op_type, op_name, dict_to_kwarg_str(op_values))
     if not op_evaluation:
         return default
+
+    # Special handling for addon operations
+    # Note: We return the original command here, improved names are handled by get_name_of_command
+    if op_type == "preferences":
+        if op_name in ("addon_enable", "addon_disable", "addon_install"):
+            # Return original command, improved name will be set via get_name_of_command
+            return default
+
+    # Special handling for modifier operations
+    # Note: We return the original command here, improved names are handled by get_name_of_command
+    if op_type == "object" and op_name == "modifier_add":
+        # Return original command, improved name will be set via get_name_of_command
+        return default
+
     mapping = {
         "outliner": {
             "collection_drop": "bpy.ops.ar.helper_object_to_collection()"
