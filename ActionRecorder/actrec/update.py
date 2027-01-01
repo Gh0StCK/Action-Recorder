@@ -34,7 +34,7 @@ else:
 # endregion
 
 
-__module__ = __package__.split(".")[0]
+__module__ = config.addon_id
 
 
 class Update_manager:
@@ -59,7 +59,7 @@ def on_start(dummy: Scene = None) -> None:
         dummy (Scene, optional):
         needed because blender handler inputs the scene as argument for a handler function. Defaults to None.
     """
-    if not REQUESTS_AVAILABLE:
+    if not REQUESTS_AVAILABLE or not getattr(bpy.app, "online_access", True):
         return
     ActRec_pref = get_preferences(bpy.context)
     if not (ActRec_pref.auto_update and Update_manager.version_file_thread is None):
@@ -112,7 +112,7 @@ def check_for_update(version_file: Optional[dict]) -> tuple[bool, Union[str, tup
 def update(
         ActRec_pref: AR_preferences,
         path: str,
-        update_respond: Optional[requests.Response],
+        update_respond: Optional["requests.Response"],
         download_chunks: dict,
         download_length: int) -> Optional[bool]:
     """
@@ -154,7 +154,8 @@ def update(
                     Update_manager.update_respond = None
         else:
             Update_manager.update_respond = requests.get(
-                config.repo_source_url % path, stream=True)
+                config.repo_source_url % path, stream=True, timeout=30)
+            Update_manager.update_respond.raise_for_status()
         ActRec_pref.update_progress = int(100 * (progress / (length * download_length) + (
             download_length - len(Update_manager.download_list)) / download_length))
         if finished_downloaded:
@@ -221,7 +222,7 @@ def start_get_version_file() -> bool:
         return False
     try:
         Update_manager.version_file['respond'] = requests.get(
-            config.check_source_url, stream=True)
+            config.check_source_url, stream=True, timeout=10)
         Update_manager.version_file['chunk'] = b''
         logger.info("Start Download: version_file")
         return True
@@ -230,7 +231,7 @@ def start_get_version_file() -> bool:
         return False
 
 
-def get_version_file(res: requests.Response) -> Union[bool, dict, None]:
+def get_version_file(res: "requests.Response") -> Union[bool, dict, None]:
     """
     downloads the data of the version file and needed to be called again if the download process isn't finished
 
@@ -244,6 +245,7 @@ def get_version_file(res: requests.Response) -> Union[bool, dict, None]:
         [dict] data of the version file in JSON-format
     """
     try:
+        res.raise_for_status()
         total_length = res.headers.get('content-length', None)
         if total_length is None:
             logger.info("Finished Download: version_file")
@@ -323,7 +325,8 @@ def no_stream_download_version_file(module_name: str) -> None:
     """
     try:
         logger.info("Start Download: version_file")
-        res = requests.get(config.check_source_url)
+        res = requests.get(config.check_source_url, timeout=10)
+        res.raise_for_status()
         logger.info("Finished Download: version_file")
         Update_manager.version_file = json.loads(res.content)
         version_file = Update_manager.version_file
@@ -345,7 +348,9 @@ def draw_update_button(layout: UILayout, ActRec_pref: AR_preferences) -> None:
         layout (UILayout): context where to draw the button
         ActRec_pref (AR_preferences): preferences of this addon
     """
-    if ActRec_pref.update_progress >= 0:
+    if config.is_extension:
+        layout.operator('wm.url_open', text='View fork updates').url = config.manual_url
+    elif ActRec_pref.update_progress >= 0:
         row = layout.row()
         row.enabled = False
         row.prop(ActRec_pref, 'update_progress', text="Progress", slider=True)
@@ -362,6 +367,11 @@ class AR_OT_update_check(Operator):
     bl_description = "check for available update"
 
     def invoke(self, context: Context, event: Event) -> set[str]:
+        if not getattr(bpy.app, "online_access", True):
+            self.report({'WARNING'}, "Blender is offline")
+            return {'CANCELLED'}
+        if not REQUESTS_AVAILABLE:
+            return bpy.ops.wm.url_open(url=config.release_notes_url)
         res = start_get_version_file()
         if res:
             self.timer = context.window_manager.event_timer_add(0.1)
@@ -372,7 +382,11 @@ class AR_OT_update_check(Operator):
 
     def modal(self, context: Context, event: Event) -> set[str]:
         version_file = get_version_file(Update_manager.version_file['respond'])
-        if isinstance(version_file, dict) or version_file is None:
+        if not version_file:
+            self.cancel(context)
+            self.report({'WARNING'}, "Could not read the fork update information")
+            return {'CANCELLED'}
+        if isinstance(version_file, dict):
             Update_manager.version_file = version_file
             return self.execute(context)
         return {'PASS_THROUGH'}
@@ -406,7 +420,8 @@ class AR_OT_update(Operator):
     @classmethod
     def poll(cls, context: Context) -> bool:
         ActRec_pref = get_preferences(context)
-        return ActRec_pref.update
+        return (not config.is_extension and getattr(bpy.app, "online_access", True)
+                and ActRec_pref.update)
 
     def invoke(self, context: Context, event: Event) -> set[str]:
         Update_manager.download_list = get_download_list(
@@ -434,7 +449,7 @@ class AR_OT_update(Operator):
         return {'PASS_THROUGH'}
 
     def execute(self, context: Context) -> set[str]:
-        if not (Update_manager.version_file and Update_manager.update_data_chunks):
+        if config.is_extension or not (Update_manager.version_file and Update_manager.update_data_chunks):
             return {'CANCELLED'}
         ActRec_pref = get_preferences(context)
         ActRec_pref.update = False

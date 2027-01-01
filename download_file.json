@@ -1,0 +1,45 @@
+{
+  "version": [
+    4,
+    1,
+    3
+  ],
+  "files": {
+    "ActionRecorder/__init__.py": [
+      4,
+      1,
+      3
+    ],
+    "ActionRecorder/actrec/config.py": [
+      4,
+      1,
+      3
+    ],
+    "ActionRecorder/actrec/preferences.py": [
+      4,
+      1,
+      3
+    ],
+    "ActionRecorder/actrec/update.py": [
+      4,
+      1,
+      3
+    ],
+    "ActionRecorder/actrec/log.py": [
+      4,
+      1,
+      3
+    ],
+    "ActionRecorder/actrec/functions/shared.py": [
+      4,
+      1,
+      3
+    ],
+    "ActionRecorder/actrec/functions/play_utils.py": [
+      4,
+      1,
+      3
+    ]
+  },
+  "remove": []
+}

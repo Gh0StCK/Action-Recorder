@@ -31,7 +31,7 @@ else:
     Font_analysis = object
 # endregion
 
-__module__ = __package__.split(".")[0]
+__module__ = __package__.rsplit(".", 2)[0]
 
 # region functions
 

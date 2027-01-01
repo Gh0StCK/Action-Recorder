@@ -24,7 +24,7 @@ else:
 
 
 class AR_preferences(AddonPreferences):
-    bl_idname = __package__.split(".")[0]
+    bl_idname = config.addon_id
 
     # ---------------- is_loaded ----------------
 
@@ -58,7 +58,7 @@ class AR_preferences(AddonPreferences):
 
     addon_directory: StringProperty(
         name="addon directory",
-        default=os.path.dirname(os.path.dirname(__file__)),
+        default=config.data_dir,
         get=lambda self: self.bl_rna.properties['addon_directory'].default
     )  # get the base addon directory
 
@@ -85,7 +85,7 @@ class AR_preferences(AddonPreferences):
     # внутреннее поле для пути к иконкам (раньше self["icon_path"])
     icon_path_internal: StringProperty(
         name="Icons Path (Internal)",
-        default=os.path.join(os.path.dirname(os.path.dirname(__file__)), "Icons"),
+        default=os.path.join(config.data_dir, "Icons"),
         options={'HIDDEN'}
     )
 
@@ -123,7 +123,7 @@ class AR_preferences(AddonPreferences):
     icon_path: StringProperty(
         name="Icons Path",
         description="The Path to the Storage for the added Icons",
-        default=os.path.join(os.path.dirname(os.path.dirname(__file__)), "Icons"),
+        default=os.path.join(config.data_dir, "Icons"),
         get=get_icon_path,
         set=set_icon_path
     )
@@ -289,7 +289,7 @@ Can also be installed under Preferences > Add-ons > Action Recorder > Settings""
     # внутреннее поле для пути storage (вместо self["storage_path"])
     storage_path_internal: StringProperty(
         name="Storage Path (Internal)",
-        default=os.path.join(os.path.dirname(os.path.dirname(__file__)), "Storage.json"),
+        default=os.path.join(config.data_dir, "Storage.json"),
         options={'HIDDEN'}
     )
 
@@ -334,7 +334,7 @@ Can also be installed under Preferences > Add-ons > Action Recorder > Settings""
     storage_path: StringProperty(
         name="Storage Path",
         description="The Path to the Storage for the saved Categories",
-        default=os.path.join(os.path.dirname(os.path.dirname(__file__)), "Storage.json"),
+        default=os.path.join(config.data_dir, "Storage.json"),
         get=get_storage_path,
         set=set_storage_path
     )

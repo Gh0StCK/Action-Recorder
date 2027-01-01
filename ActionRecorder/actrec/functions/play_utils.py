@@ -309,7 +309,7 @@ def run_queued_macros(context_copy: Dict, action_type: str, action_id: str, star
     else:
         temp_override = context.temp_override(**context_copy)
     with temp_override:
-        ActRec_pref = context.preferences.addons[__package__.split(".")[0]].preferences
+        ActRec_pref = get_preferences(context)
         action = getattr(ActRec_pref, action_type)[action_id]
         from .shared import play
         play(context, action.macros, action, action_type, start)

@@ -14,7 +14,7 @@ from bpy.app.handlers import persistent
 from . import config
 # endregion
 
-__module__ = __package__.split(".")[0]
+__module__ = config.addon_id
 
 # region Log system
 
@@ -29,7 +29,7 @@ class Log_system:
         Args:
             count (int): amount of log files which are kept simultaneously
         """
-        dir = self.directory = os.path.join(os.path.dirname(os.path.dirname(__file__)), "logs")
+        dir = self.directory = os.path.join(config.data_dir, "logs")
         if not os.path.exists(dir):
             os.mkdir(dir)
         all_logs = os.listdir(dir)
@@ -96,6 +96,9 @@ def update_log_amount_in_config(amount: int) -> None:
     Args:
         amount (int): log amount
     """
+    if config.is_extension:
+        config.log_amount = amount
+        return
     if config.log_amount == amount:
         return
 

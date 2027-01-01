@@ -53,10 +53,9 @@ Correct handling of complex Blender datatypes:
 
 ## 🧩 Blender Compatibility
 
-The original add-on targets **Blender 5.x**.  
-This fork remains aligned with the original design, with only minimal modifications.
+The extension package requires Blender 4.2 or newer. The legacy add-on declares Blender 3.3.12 as its minimum. These are metadata thresholds, not a guarantee of compatibility with every Blender release.
 
----
+The optional update check uses this fork's `download_file.json`. Updates to the extension package are installed manually. If migrating from a legacy installation, export your global actions first and import them after enabling the extension. Extension data uses Blender's user directory.
 
 ## 🔧 About This Fork
 
@@ -79,3 +78,9 @@ See the commit history for detailed changes.
 
 **Fork Maintainer:**  
 - **gh0stck**
+
+## Installation from source (4.1.3)
+
+Use Blender 4.2.0 or newer for the extension package. From the `ActionRecorder/` subdirectory, build the ZIP with `blender --command extension build`. The archive must contain `blender_manifest.toml` and `__init__.py` at its root. Choose **Install from Disk** in Blender's preferences. Disable the legacy copy before enabling the extension.
+
+Check the version inside the package before installing. [Release archives](https://github.com/Gh0StCK/Action-Recorder/releases) may contain an earlier version than this branch.
